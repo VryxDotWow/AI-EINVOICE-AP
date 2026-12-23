@@ -1,0 +1,36 @@
+from __future__ import annotations
+import sys
+from pathlib import Path
+import psycopg
+from dotenv import load_dotenv
+import os
+
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+MIGRATIONS = [
+    ROOT / "database" / "core" / "001_ap_core_schema.sql",
+    ROOT / "database" / "catalog" / "001_product_research_catalog.sql",
+    ROOT / "database" / "core" / "002_repair_legacy_upload_batches.sql",
+    ROOT / "database" / "core" / "003_ap_invoice_totals_input_vat.sql",
+]
+
+def main() -> int:
+    if not DATABASE_URL:
+        print("ERROR: DATABASE_URL is missing. Copy .env.example to .env and set the local PostgreSQL connection.")
+        return 2
+    try:
+        with psycopg.connect(DATABASE_URL) as conn:
+            for migration in MIGRATIONS:
+                sql = migration.read_text(encoding="utf-8")
+                with conn.transaction():
+                    conn.execute(sql)
+                print(f"APPLIED: {migration.relative_to(ROOT)}")
+        print("PostgreSQL AP core and separate product catalog schemas are ready.")
+        return 0
+    except Exception as exc:
+        print(f"DATABASE INITIALIZATION FAILED: {type(exc).__name__}: {exc}")
+        return 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())
