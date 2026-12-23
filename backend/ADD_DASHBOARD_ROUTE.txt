@@ -1,0 +1,22 @@
+ADD THIS ROUTE TO backend/app.py
+
+1) Add this import with the existing Flask imports:
+   from flask import send_from_directory
+
+2) Add this route after app = Flask(__name__):
+
+   @app.get("/dashboard")
+   def dashboard():
+       frontend_dir = Path(__file__).resolve().parents[1] / "frontend"
+       return send_from_directory(frontend_dir, "index.html")
+
+The project layout must be:
+  ai-vryx-einvoice-AP-v1/
+    backend/app.py
+    frontend/index.html
+
+Restart the backend, then open:
+  http://127.0.0.1:8765/dashboard
+
+The HTML uses same-origin /api routes. Uploading registers the original file in PostgreSQL.
+This does NOT claim OCR/extraction is implemented; that remains a separate backend stage.
