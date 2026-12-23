@@ -1,0 +1,9 @@
+VRYX-EINVOICE-AP-V4 DOCUMENTATION UPDATE
+
+Added: docs/LOCKED_APPROVAL_GRAPHS_AND_ACCOUNTING_COLUMNS_V4.md
+Added: LOCKED_APPROVAL_GRAPHS_AND_ACCOUNTING_COLUMNS_V4.txt
+Updated: README_FIRST.md with link to authoritative specification.
+
+Documentation-only update. No application source code, database, .env, uploaded invoice files, or existing workbook worksheets were modified.
+The specification covers Recent Invoices checkbox/conditional Approve button, AI validation gate, duplicate and posted-transaction controls, secure batch authorization, five ordered accounting determinants, live dashboard graphs, preservation requirements, and acceptance checks.
+Features are requirements and are not represented as implemented by this documentation patch.

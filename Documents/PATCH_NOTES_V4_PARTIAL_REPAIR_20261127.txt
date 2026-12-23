@@ -1,0 +1,36 @@
+VRYX-EINVOICE-AP-V4 — PARTIAL CONSOLIDATED REPAIR
+Date: 2026-11-27
+
+SOURCE
+Built from the latest supplied VRYX-EINVOICE-AP-V4-DOCUMENTS-FOLDER-UPDATED.zip.
+
+IMPLEMENTED IN THIS UPDATE
+1. Replaced hardcoded VAT Status and Monthly AP Spend sample chart markup with live chart containers.
+2. Added GET /api/dashboard/charts backed by PostgreSQL AP_INVOICE_SUMMARY.
+   - VAT Status counts VAT-present, no-VAT and duplicate records.
+   - Monthly AP Spend groups non-duplicate, non-rejected invoice totals by month for the latest six months.
+   - Soft-deleted records are excluded.
+3. Added additive migration database/migrations/002_v4_accounting_determinants.sql.
+   - Adds pending, posted, report, cashflow, retained_earnings to AP_INVOICE_SUMMARY.
+   - Synchronizes posted from existing is_posted.
+   - Does not drop tables or reset data.
+   - Must be reviewed/backed up and run by the user; it was NOT run against live PostgreSQL.
+
+VALIDATION PERFORMED
+- Python compileall: passed.
+- Existing pytest suite: 6 passed.
+- Dashboard inline JavaScript node --check: passed.
+- ZIP integrity: checked after packaging.
+
+NOT IMPLEMENTED / NOT CLAIMED COMPLETE
+- Recent Invoices checkbox beside Date and dynamic Approve button.
+- Batch approval UI and secure supervisor authorization.
+- AI validation gate for '-' placeholders, missing fields and inconsistent invoice arithmetic.
+- Final duplicate/posted recheck at batch approval.
+- Actual accounting ledger posting integration.
+- Updating all XLSX/CSV/TXT exports with the five determinants.
+- End-to-end browser testing and live PostgreSQL integration tests.
+- Intermittent PDF viewing and deletion regression re-testing.
+
+IMPORTANT ACCOUNTING SAFETY
+Existing /approve endpoint saves reviewed intake into AP_INVOICE_SUMMARY; this is not proof of ledger posting. Do not set posted=true merely because the AP register save succeeded. POSTED must only become true after an external ledger posting confirmation.
