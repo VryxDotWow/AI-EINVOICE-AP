@@ -1,0 +1,12 @@
+-- VRYX V4 additive accounting classification workflow. Safe to apply once; no reset/data deletion.
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.ap_upload_intake_queue'::regclass AND conname='ap_upload_intake_queue_processing_status_check') THEN
+  ALTER TABLE public.AP_UPLOAD_INTAKE_QUEUE DROP CONSTRAINT ap_upload_intake_queue_processing_status_check;
+ END IF;
+END $$;
+ALTER TABLE public.AP_UPLOAD_INTAKE_QUEUE ADD CONSTRAINT ap_upload_intake_queue_processing_status_check CHECK (processing_status IN ('PENDING_CLASSIFICATION','PENDING_AGENT','PROCESSING','TEXT_READY','CSV_PROCESSING','PENDING_REVIEW','COMPLETED','FAILED','REJECTED','CLEARED'));
+ALTER TABLE public.AP_UPLOAD_INTAKE_QUEUE ALTER COLUMN processing_status SET DEFAULT 'PENDING_CLASSIFICATION';
+ALTER TABLE public.AP_UPLOAD_INTAKE_QUEUE ADD COLUMN IF NOT EXISTS accounting_classification VARCHAR(40), ADD COLUMN IF NOT EXISTS payment_status VARCHAR(20) NOT NULL DEFAULT 'UNKNOWN', ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) NOT NULL DEFAULT 'UNKNOWN', ADD COLUMN IF NOT EXISTS payment_provider VARCHAR(160), ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(160), ADD COLUMN IF NOT EXISTS card_type VARCHAR(20), ADD COLUMN IF NOT EXISTS masked_card_number VARCHAR(40), ADD COLUMN IF NOT EXISTS outstanding_amount NUMERIC(18,2), ADD COLUMN IF NOT EXISTS classification_confirmed_by BIGINT REFERENCES public.AP_APP_USERS(user_id) ON DELETE RESTRICT, ADD COLUMN IF NOT EXISTS classification_confirmed_at TIMESTAMPTZ;
+ALTER TABLE public.AP_INVOICE_SUMMARY ADD COLUMN IF NOT EXISTS accounting_classification VARCHAR(40), ADD COLUMN IF NOT EXISTS payment_status VARCHAR(20) NOT NULL DEFAULT 'UNKNOWN', ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) NOT NULL DEFAULT 'UNKNOWN', ADD COLUMN IF NOT EXISTS payment_provider VARCHAR(160), ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(160), ADD COLUMN IF NOT EXISTS card_type VARCHAR(20), ADD COLUMN IF NOT EXISTS masked_card_number VARCHAR(40), ADD COLUMN IF NOT EXISTS outstanding_amount NUMERIC(18,2), ADD COLUMN IF NOT EXISTS approved_by BIGINT REFERENCES public.AP_APP_USERS(user_id) ON DELETE RESTRICT, ADD COLUMN IF NOT EXISTS approved_by_username VARCHAR(80), ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_ap_intake_accounting_class ON public.AP_UPLOAD_INTAKE_QUEUE(accounting_classification,payment_status,uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ap_invoice_accounting_class ON public.AP_INVOICE_SUMMARY(accounting_classification,payment_status,invoice_date);
