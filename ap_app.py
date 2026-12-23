@@ -44,9 +44,9 @@ app = Flask(__name__)
 # Register the read-only JE and AP VAT blueprints on the canonical Flask app.
 from backend.journal_entries import journal_entries_bp
 from backend.vat_tax import vat_tax_bp
+from backend.ap_gl_drilldown import ap_gl_drilldown_bp
 app.register_blueprint(journal_entries_bp)
 app.register_blueprint(vat_tax_bp)
-from backend.ap_gl_drilldown import ap_gl_drilldown_bp
 app.register_blueprint(ap_gl_drilldown_bp)
 
 @app.get("/api/accounting/je-vat-route-status")
