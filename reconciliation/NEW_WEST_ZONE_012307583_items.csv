@@ -1,0 +1,5 @@
+﻿intake_id,line_number,description,quantity,unit_price_incl_vat,unit_price_excl_vat,line_net_amount,vat_rate_percent,vat_amount,line_total_incl_vat,raw_line
+,1,OMAN CHIPS CHILLI FL,1,2.50,,,,,2.50,OMAN CHIPS CHILLI FL 1 2.50
+,2,7UP DIET 500ML,1,3.50,,,,,3.50,7UP DIET 500ML 1 3.50
+,3,AK CHICKEN VIENNA SA,1,11.50,,,,,11.50,AK CHICKEN VIENNA SA 1 11.50
+,4,WESTZONE PLAIN SHOPI,1,0.25,,,,,0.25,WESTZONE PLAIN SHOPI 1 0.25

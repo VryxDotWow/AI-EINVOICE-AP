@@ -1,0 +1,29 @@
+NEW WEST ZONE INVOICE RECONCILIATION
+===================================
+Source: samples/NEW_WEST_ZONE_INVOICE_012307583.txt
+Supplier: NEW WEST ZONE SUPERMARKET (LLC)
+Supplier TRN: 100311953200003
+Location: Dubai, U.A.E.
+Document Type: TAX INVOICE
+Invoice Number: 012307583
+Invoice Date: 11/11/2026
+Transaction Date: 11/11/2026
+Currency: AED (UAE-location default; no conflicting currency stated)
+Net Amount: 16.90
+VAT Amount: 0.85
+Total Amount: 17.75
+Payment Method: CASH
+Cash Tendered: 20.00
+Change Returned: 2.25
+Payment Status: PAID_INDICATED
+
+Line evidence (amounts as printed):
+1. OMAN CHIPS CHILLI FL | Qty 1 | Amount 2.50
+2. 7UP DIET 500ML | Qty 1 | Amount 3.50
+3. AK CHICKEN VIENNA SA | Qty 1 | Amount 11.50
+4. WESTZONE PLAIN SHOPI | Qty 1 | Amount 0.25
+
+Reconciliation: 16.90 + 0.85 = 17.75.
+Line amounts total 17.75.
+No intake UUID, upload timestamp, approval timestamp, or posting reference is present in the TXT source.
+Those workflow fields must come from PostgreSQL and are intentionally not fabricated here.
