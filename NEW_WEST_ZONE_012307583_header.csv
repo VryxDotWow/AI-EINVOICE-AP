@@ -1,0 +1,2 @@
+﻿intake_id,supplier_name,supplier_trn,invoice_number,invoice_date,transaction_date,currency,net_amount,vat_rate_percent,vat_amount,total_amount,extraction_method,review_status
+,NEW WEST ZONE SUPERMARKET (LLC),100311953200003,012307583,2026-11-11,2026-11-11,AED,16.90,5,0.85,17.75,SAVED_TXT_RECONCILIATION,PENDING_HUMAN_REVIEW
