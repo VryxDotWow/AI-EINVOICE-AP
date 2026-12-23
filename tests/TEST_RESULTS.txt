@@ -1,0 +1,9 @@
+SEQ03 mocked decision tests
+PASS: active queue duplicate -> REJECT
+PASS: historical APPROVED invoice with linked POSTED reversal -> ALLOW_REVERSED
+PASS: PENDING invoice without posted reversal -> REJECT
+PASS: APPROVED invoice without posted reversal -> REJECT
+PASS: new invoice -> ALLOW_NEW
+Python compilation: PASS
+Live PostgreSQL integration: NOT RUN
+OCR/parser/worker regression test: NOT RUN (protected files excluded and untouched)
