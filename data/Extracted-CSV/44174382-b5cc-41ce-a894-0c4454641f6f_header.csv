@@ -1,0 +1,2 @@
+﻿intake_id,supplier_name,supplier_trn,invoice_number,invoice_date,transaction_date,currency,net_amount,vat_rate_percent,vat_amount,total_amount,extraction_method,review_status
+44174382-b5cc-41ce-a894-0c4454641f6f,ABC COMPANY,323432455,1006,2026-07-01,2026-07-01,AED,6000,,300,6300,HUMAN_REVIEWED,APPROVED
