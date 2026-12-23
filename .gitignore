@@ -1,2 +1,68 @@
 # Created by pytest automatically.
-*
+
+# =====================================
+# AI VRYX E-INVOICING AP V5
+# =====================================
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+~$*
+
+# Python testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local database files
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.backup
+
+# PostgreSQL local backups
+*.sql.gz
+*.backup.gz
+
+# Generated temporary documents
+*.part
+
+# Build and distribution
+build/
+dist/
+*.egg-info/
+
+# Local development folders
+Downloads/
+Temp/
+
