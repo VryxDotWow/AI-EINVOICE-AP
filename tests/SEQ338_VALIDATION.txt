@@ -1,0 +1,21 @@
+SEQ338 VALIDATION REPORT
+
+Python compile:
+PASS — python -m py_compile backend/*.py
+
+Existing payment-terms engine tests:
+PASS — python -m pytest -q (5 passed)
+
+Frontend inline JavaScript:
+PASS — Node --check on all 10 inline script blocks
+
+Database integration:
+NOT RUN — no connection to the user's local PostgreSQL instance is available in this environment.
+
+Browser end-to-end:
+NOT RUN — the user's local VRYX browser/service is not accessible here.
+
+Live approval / JV posting:
+NOT RUN — no live financial transactions were initiated.
+
+Important: the permission repair API is scoped to the currently connected PostgreSQL role. That role must have sufficient privileges to grant permissions on the two payment tables. It cannot elevate itself beyond PostgreSQL's GRANT/ownership rules.
