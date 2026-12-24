@@ -1,2 +1,0 @@
-﻿intake_id,line_number,description,quantity,unit_price_incl_vat,unit_price_excl_vat,line_net_amount,vat_rate_percent,vat_amount,line_total_incl_vat,raw_line
-3c9ef1c0-5f74-4d2c-a3f3-0b7e5f701228,1,Products / Services,1,,59000.00,59000.00,5.00,2950.00,61950.00,"Products / Services | 1 | 59,000.00 | 59,000.00 | 2,950.00"
