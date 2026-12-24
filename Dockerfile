@@ -14,4 +14,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 120 backend.ap_app:app"]
+# Apply the repository's idempotent PostgreSQL schema migrations using
+# Render's DATABASE_URL before starting the web service.
+CMD ["sh", "-c", "python scripts/ap_init_database.py && exec gunicorn --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 120 backend.ap_app:app"]
