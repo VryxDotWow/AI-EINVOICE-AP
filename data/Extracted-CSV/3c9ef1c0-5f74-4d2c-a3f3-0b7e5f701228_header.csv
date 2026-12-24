@@ -1,2 +1,0 @@
-﻿intake_id,supplier_name,supplier_trn,invoice_number,invoice_date,transaction_date,currency,net_amount,vat_rate_percent,vat_amount,total_amount,extraction_method,review_status
-3c9ef1c0-5f74-4d2c-a3f3-0b7e5f701228,INV24.AE,,1007,2026-07-01,2026-07-01,AED,59000,,2950,61950,HUMAN_REVIEWED,APPROVED
