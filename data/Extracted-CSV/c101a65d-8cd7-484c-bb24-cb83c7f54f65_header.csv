@@ -1,2 +1,0 @@
-﻿intake_id,supplier_name,supplier_trn,invoice_number,invoice_date,transaction_date,currency,net_amount,vat_rate_percent,vat_amount,total_amount,extraction_method,review_status
-c101a65d-8cd7-484c-bb24-cb83c7f54f65,Majid Al Futtaim Hypermarkets LLC,100025416700003,6006200108382612142210,2026-12-14,2026-12-14,AED,9.75,,0.49,10.24,HUMAN_REVIEWED,APPROVED
