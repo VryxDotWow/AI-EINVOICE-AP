@@ -10,7 +10,29 @@ def list_recent_invoices(limit: int = 50) -> list[dict[str, Any]]:
         rows = conn.execute(
             """SELECT s.invoice_id, s.supplier_name, s.supplier_trn, s.invoice_number,
                       COALESCE(s.transaction_date, s.invoice_date, txt_source.invoice_date) AS invoice_date,
-                      s.currency, s.foreign_currency, s.foreign_amount, s.forex_rate, s.forex_rate_date, s.forex_rate_source, s.aed_equivalent, s.total_amount, s.vat_amount, s.processing_status, s.is_duplicate,
+                      s.currency, s.foreign_currency, s.foreign_amount, s.forex_rate, s.forex_rate_date, s.forex_rate_source, s.aed_equivalent, s.total_amount,
+                      CASE
+                        WHEN COALESCE((SELECT a.event_details->>'document_type'
+                                       FROM public.AP_INVOICE_AUDIT_LOG a
+                                       WHERE a.invoice_id=s.invoice_id AND a.event_type='INVOICE_APPROVED_AND_SAVED'
+                                       ORDER BY a.created_at DESC LIMIT 1),'TAX_INVOICE')='TAX_CREDIT_NOTE'
+                             AND COALESCE(li.item_count,0)>0 THEN li.return_vat
+                        WHEN COALESCE((SELECT a.event_details->>'document_type'
+                                       FROM public.AP_INVOICE_AUDIT_LOG a
+                                       WHERE a.invoice_id=s.invoice_id AND a.event_type='INVOICE_APPROVED_AND_SAVED'
+                                       ORDER BY a.created_at DESC LIMIT 1),'TAX_INVOICE')='TAX_CREDIT_NOTE'
+                             AND COALESCE(li.item_count,0)=0
+                             AND COALESCE(s.subtotal,0)=0
+                             AND COALESCE(s.vat_amount,0)>0
+                             AND COALESCE(s.total_amount,0)>=COALESCE(s.vat_amount,0)
+                        THEN s.total_amount-s.vat_amount
+                        WHEN s.subtotal IS NOT NULL AND s.total_amount IS NOT NULL
+                             AND s.total_amount >= s.subtotal
+                             AND ABS((s.subtotal + COALESCE(s.vat_amount,0)) - s.total_amount) > 0.01
+                        THEN s.total_amount-s.subtotal
+                        ELSE COALESCE(s.vat_amount,0)
+                      END AS vat_amount,
+                      s.processing_status, s.is_duplicate,
                       s.uploaded_at, s.deleted_flag, s.approval_status, s.approved_at, s.approved_by,
                       s.is_posted, s.posting_reference, s.posted_at,
                       COALESCE((SELECT a.event_details->>'document_type'
