@@ -168,7 +168,14 @@ def dashboard_summary() -> dict[str, Any]:
             """WITH pending_intake AS (
                    SELECT q.intake_id,
                           COALESCE(t.net_amount, 0) AS source_net,
-                          COALESCE(v.vat_amount, t.vat_amount, 0) AS source_vat,
+                          CASE
+                            WHEN COALESCE(q.extraction_result->'fields'->>'document_type_candidate','TAX_INVOICE')<>'TAX_CREDIT_NOTE'
+                                 AND t.net_amount IS NOT NULL AND t.total_amount IS NOT NULL
+                                 AND t.total_amount >= t.net_amount
+                                 AND ABS((t.net_amount + COALESCE(v.vat_amount,t.vat_amount,0)) - t.total_amount) > 0.01
+                            THEN t.total_amount - t.net_amount
+                            ELSE COALESCE(v.vat_amount, t.vat_amount, 0)
+                          END AS source_vat,
                           COALESCE(t.total_amount,
                                    COALESCE(t.net_amount, 0) + COALESCE(v.vat_amount, t.vat_amount, 0),
                                    0) AS source_total,
@@ -445,19 +452,6 @@ def dashboard_financial_charts(period: str = "all", date_from: str | None = None
                               THEN (f->>'vat_amount_candidate')::numeric END,
                          0
                      ) AS vat_amount,
-                     COALESCE(t.total_amount,
-                         CASE
-                           WHEN COALESCE(f->>'aed_equivalent_candidate','') ~ '^-?[0-9]+([.][0-9]+)?$'
-                             THEN (f->>'aed_equivalent_candidate')::numeric
-                           WHEN COALESCE(f->>'currency_candidate','AED') IN ('','AED')
-                                AND COALESCE(f->>'total_amount_candidate','') ~ '^-?[0-9]+([.][0-9]+)?$'
-                             THEN (f->>'total_amount_candidate')::numeric
-                           WHEN COALESCE(f->>'foreign_amount_candidate','') ~ '^-?[0-9]+([.][0-9]+)?$'
-                                AND COALESCE(f->>'forex_rate_candidate','') ~ '^[0-9]+([.][0-9]+)?$'
-                             THEN (f->>'foreign_amount_candidate')::numeric *
-                                  (f->>'forex_rate_candidate')::numeric
-                         END,
-                         COALESCE(t.net_amount,0)+COALESCE(v.vat_amount,t.vat_amount,0)
                      ) AS total_amount,
                      q.uploaded_at::date AS record_date
                    FROM public.AP_UPLOAD_INTAKE_QUEUE q
