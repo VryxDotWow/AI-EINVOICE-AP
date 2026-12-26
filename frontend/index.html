@@ -1156,17 +1156,6 @@ function requestActionAuthorization(action,uses=1){
   });
 }
 
-async function ensureAuthenticatedForUpload(){
-  const me=await api('/api/auth/me');
-  if(me.user)return me.user;
-  const setup=me.setup||await api('/api/auth/setup-status');
-  if(setup.setup_required){
-    return {local_upload_mode:true, user:null};
-  }
-  toast('Please sign in before uploading invoices.');
-  return null;
-}
-
 function invoiceDateLabel(value){
   if(!value)return '—';
   const d=new Date(value);
@@ -2016,15 +2005,17 @@ async function loadDashboardSummary(options={}){
 }
 const refreshFinancialSummary=document.getElementById('refreshFinancialSummary');
 if(refreshFinancialSummary)refreshFinancialSummary.addEventListener('click',()=>loadDashboardSummary({manual:true}));
+// CHANGE NOTE — LOGIN-FREE BATCH UPLOAD:
+// The upload button sends the checked invoice files directly to /api/uploads/batch.
+// There is intentionally no sign-in check or login prompt before this request.
+// The backend validates the files, checks duplicates, stores accepted documents,
+// and queues them for processing. This only removes login from invoice intake;
+// separate password authorization for approval, posting, audit, and purge remains.
 processBtn.addEventListener('click',async()=>{
   const filesToUpload=selected.filter(file=>checkedFiles.has(file));
   if(!filesToUpload.length){toast('Please tick at least one invoice to upload.');return;}
   processBtn.disabled=true;const original=processBtn.textContent;processBtn.textContent='Uploading…';
   try{
-    // Restore the required session/setup check before posting files. The backend
-    // rejects uploads without an authenticated user once the System Owner exists.
-    const user=await ensureAuthenticatedForUpload();
-    if(!user){toast('Sign in is required. Your selected files have been kept for retry.');return;}
     const body=new FormData();
     filesToUpload.forEach(file=>body.append('files',file,file.name));
     const result=await api('/api/uploads/batch',{method:'POST',body});
