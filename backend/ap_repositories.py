@@ -61,7 +61,13 @@ def list_recent_invoices(limit: int = 50) -> list[dict[str, Any]]:
                                    AND COALESCE(s.vat_amount,0)>0
                                    AND COALESCE(s.total_amount,0)>=COALESCE(s.vat_amount,0)
                               THEN s.total_amount-s.vat_amount
-                              ELSE s.vat_amount END AS display_vat_amount,
+                              ELSE CASE
+                                  WHEN s.subtotal IS NOT NULL AND s.total_amount IS NOT NULL
+                                       AND s.total_amount >= s.subtotal
+                                       AND ABS((s.subtotal + COALESCE(s.vat_amount,0)) - s.total_amount) > 0.01
+                                  THEN s.total_amount - s.subtotal
+                                  ELSE COALESCE(s.vat_amount,0)
+                              END END AS display_vat_amount,
                        CASE WHEN COALESCE((SELECT a.event_details->>'document_type'
                                            FROM public.AP_INVOICE_AUDIT_LOG a
                                            WHERE a.invoice_id=s.invoice_id AND a.event_type='INVOICE_APPROVED_AND_SAVED'
@@ -156,7 +162,13 @@ def dashboard_summary() -> dict[str, Any]:
                pending_legacy AS (
                    SELECT invoice_id,
                           COALESCE(subtotal, GREATEST(COALESCE(total_amount,0)-COALESCE(vat_amount,0),0),0) AS net_amount,
-                          COALESCE(vat_amount,0) AS vat_amount,
+                          CASE
+                            WHEN subtotal IS NOT NULL AND total_amount IS NOT NULL
+                                 AND total_amount >= subtotal
+                                 AND ABS((subtotal + COALESCE(vat_amount,0)) - total_amount) > 0.01
+                            THEN total_amount - subtotal
+                            ELSE COALESCE(vat_amount,0)
+                          END AS vat_amount,
                           COALESCE(total_amount, COALESCE(subtotal,0)+COALESCE(vat_amount,0),0) AS total_amount
                    FROM public.AP_INVOICE_SUMMARY
                    WHERE COALESCE(deleted_flag,'N')<>'X'
@@ -183,6 +195,10 @@ def dashboard_summary() -> dict[str, Any]:
                                  AND COALESCE(li.item_count,0)=0 AND COALESCE(s.subtotal,0)=0
                                  AND COALESCE(s.vat_amount,0)>0 AND COALESCE(s.total_amount,0)>=COALESCE(s.vat_amount,0)
                             THEN s.total_amount-s.vat_amount
+                            WHEN s.subtotal IS NOT NULL AND s.total_amount IS NOT NULL
+                                 AND s.total_amount >= s.subtotal
+                                 AND ABS((s.subtotal + COALESCE(s.vat_amount,0)) - s.total_amount) > 0.01
+                            THEN s.total_amount - s.subtotal
                             ELSE COALESCE(s.vat_amount,0)
                           END AS vat_amount,
                           CASE
@@ -327,6 +343,10 @@ def dashboard_financial_charts(period: str = "all", date_from: str | None = None
                                     AND COALESCE(li.item_count,0)=0 AND COALESCE(s.subtotal,0)=0
                                     AND COALESCE(s.vat_amount,0)>0 AND COALESCE(s.total_amount,0)>=COALESCE(s.vat_amount,0)
                                THEN (COALESCE(s.total_amount,0)-COALESCE(s.vat_amount,0))::numeric
+                               WHEN s.subtotal IS NOT NULL AND s.total_amount IS NOT NULL
+                                    AND s.total_amount >= s.subtotal
+                                    AND ABS((s.subtotal + COALESCE(s.vat_amount,0)) - s.total_amount) > 0.01
+                               THEN (s.total_amount - s.subtotal)::numeric
                                ELSE COALESCE(s.vat_amount,0)::numeric END AS vat_amount,
                           CASE WHEN COALESCE(a.event_details->>'document_type','TAX_INVOICE')='TAX_CREDIT_NOTE' AND COALESCE(li.item_count,0)>0 THEN li.return_total ELSE COALESCE(s.total_amount,0)::numeric END AS total_amount,
                           COALESCE(a.event_details->>'document_type','TAX_INVOICE') AS document_type
