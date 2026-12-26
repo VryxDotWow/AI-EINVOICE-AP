@@ -1797,11 +1797,18 @@ def catalog_add_product():
         return jsonify({"error":"Could not save catalog product", "detail":str(exc)}), 503
 
 
+# Start the OCR/TXT/CSV processing worker when this module is imported by
+# Gunicorn on Render. The worker must run inside the web service process because
+# uploaded source PDFs are stored on that service's local filesystem; a separate
+# Render service would not automatically share those files.
+#
+# start_worker() is idempotent within this process and keeps the existing
+# TXT-first, then TXT-to-CSV processing pipeline unchanged.
+start_worker()
+
+
 if __name__ == "__main__":
-    # Desktop mode: preserve the existing OCR worker startup and Flask launch.
-    # Render/Gunicorn imports this module and starts the web server itself;
-    # run the OCR worker as a separate Render Background Worker service.
-    start_worker()
+    # Desktop mode: start_worker() above also covers direct Python execution.
     app.run(
         host=os.getenv("HOST", settings.HOST),
         port=int(os.getenv("PORT", str(settings.PORT))),
