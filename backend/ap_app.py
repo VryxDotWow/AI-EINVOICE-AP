@@ -25,7 +25,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 from io import BytesIO
 import re
-import os, json, ipaddress
+import os, json
 from backend import ap_auth
 from backend import ap_action_security
 from backend.ap_excel_register import mark_approved, refresh_views
@@ -1059,30 +1059,14 @@ def upload_invoice_batch():
     return _guarded_upload_request("files")
 
 
-def _is_local_uninitialized_upload_allowed():
-    """Allow temporary upload-only access from loopback while no owner exists."""
-    if os.getenv("VRYX_LOCAL_UPLOAD_MODE", "1").strip().lower() not in {"1", "true", "yes", "on"}:
-        return False
-    try:
-        remote = ipaddress.ip_address(request.remote_addr or "")
-    except ValueError:
-        return False
-    if not remote.is_loopback:
-        return False
 
-    host = (request.host or "").split("/", 1)[0].strip().lower()
-    if host.startswith("["):
-        host_name = host.split("]", 1)[0].strip("[]")
-    else:
-        host_name = host.rsplit(":", 1)[0] if ":" in host else host
-    if host_name not in {"localhost", "127.0.0.1", "::1"}:
-        return False
-
-    # This mode is available only before the first System Owner is created.
-    setup = ap_auth.setup_status()
-    return bool(setup.get("setup_required"))
-
-
+# CHANGE NOTE — LOGIN-FREE INVOICE INTAKE:
+# This function now accepts invoice uploads even when no application user is
+# signed in. It still reads the session when one exists so the upload can retain
+# optional user attribution. A missing session is not treated as an upload error.
+# File validation, SHA-256 duplicate preflight, storage, and OCR queueing below
+# remain in force. This change applies to invoice intake only; approval, posting,
+# audit access, purge, and other protected actions keep their own authorization.
 def _receive_upload_batch(files):
     """Receive AP documents only after an all-files duplicate preflight succeeds.
 
@@ -1090,14 +1074,18 @@ def _receive_upload_batch(files):
     file already exists in the active intake queue or registered invoice summary,
     the entire selected batch is rejected before writing files or inserting queue rows.
     """
+    # LOGIN-FREE UPLOAD SESSION HANDLING:
+    # Try to identify the uploader if a valid session is present. If there is no
+    # session (or session lookup fails), continue as an unattributed upload.
+    # This deliberately removes login as a prerequisite for batch invoice intake.
     actor = None
     try:
         actor = ap_auth.current_user()
-        if not actor and not _is_local_uninitialized_upload_allowed():
-            return jsonify({"error": "Sign in before proceeding with selected documents."}), 401
-    except Exception as exc:
-        app.logger.exception("Could not verify AP upload session or local setup state")
-        return jsonify({"error": "Could not verify upload authorization.", "detail": str(exc)}), 503
+    except Exception:
+        app.logger.warning(
+            "Could not read an optional AP upload user session; continuing without user attribution",
+            exc_info=True,
+        )
 
     incoming = [item for item in files if item and item.filename]
     if not incoming:
