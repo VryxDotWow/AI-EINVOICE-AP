@@ -17,7 +17,6 @@ def _normalize(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
 
 
-
 def extract_simple_retail_receipt_items(text: str) -> list[dict[str, Any]]:
     """Fallback item-row parser for supermarket TXT layouts: description / qty / amount.
 
@@ -161,7 +160,7 @@ def resolve_category_gl_mapping(
     mapped = _with_gl_mapping(conn, {
         "expense_category_id": str(expense_category_id),
         "expense_category": str(expense_category or ""),
-    }, "AUTO_CLASSIFIED")
+    }, classification_status)
     result["gl_code"] = mapped.get("gl_code")
     result["gl_description"] = mapped.get("gl_description")
     result["gl_approval_status"] = mapped.get("gl_approval_status", "NOT_PROPOSED")
@@ -232,7 +231,6 @@ def classify_expense_item(conn, description: str) -> dict[str, Any]:
             }
             return _with_gl_mapping(conn, result, "AUTO_CLASSIFIED")
 
-        # Competing category matches at the same priority are never silently chosen.
         result = {
             "expense_category_id": None,
             "expense_category": "General Expense",
@@ -242,8 +240,6 @@ def classify_expense_item(conn, description: str) -> dict[str, Any]:
         }
         return _with_gl_mapping(conn, result, "NEEDS_REVIEW")
 
-    # Unknown descriptions are routed to General Expense but remain unclassified
-    # and cannot be treated as an approved expense allocation.
     fallback = conn.execute(
         """SELECT expense_category_id, category_name
            FROM public.AP_EXPENSE_CATEGORY_MASTER
@@ -260,29 +256,18 @@ def classify_expense_item(conn, description: str) -> dict[str, Any]:
 
 
 def _with_gl_mapping(conn, result: dict[str, Any], status: str) -> dict[str, Any]:
-    """Attach only an explicitly approved category-to-GL mapping."""
+    """Keep GL mapping unassigned until the approved COA mapping is available.
+
+    The former implementation queried public.AP_GL_ACCOUNT_MASTER, which is
+    absent from this project's database and caused TXT-to-CSV classification
+    to fail. Category classification must continue independently of GL mapping.
+    No GL code is proposed, approved, or posted by this function.
+    """
     result = dict(result)
     result["classification_status"] = status
     result["gl_code"] = None
     result["gl_description"] = None
     result["gl_approval_status"] = "NOT_PROPOSED"
-    category_id = result.get("expense_category_id")
-    if category_id:
-        mapping = conn.execute(
-            """SELECT m.account_code, a.account_name
-               FROM public.AP_EXPENSE_CATEGORY_GL_MAP m
-               JOIN public.AP_GL_ACCOUNT_MASTER a ON a.account_code=m.account_code
-               WHERE m.expense_category_id=%s
-                 AND m.approval_status='APPROVED'
-                 AND m.is_active=TRUE AND a.is_active=TRUE
-                 AND a.account_type='EXPENSE'
-               LIMIT 1""",
-            (category_id,),
-        ).fetchone()
-        if mapping:
-            result["gl_code"] = str(mapping["account_code"])
-            result["gl_description"] = mapping["account_name"]
-            result["gl_approval_status"] = "APPROVED"
     return result
 
 
@@ -382,9 +367,6 @@ def _ollama_batch_classify(descriptions: list[str], allowed_categories: list[str
     return results
 
 
-# Produce policy: all identifiable fresh/frozen/dried fruits belong to Food Supplies.
-# This deterministic business rule runs before LLM inference so low model confidence
-# cannot send an obvious fruit item to human review. It does not create GL mappings.
 _FRUIT_TERMS = (
     "apple", "apples", "apricot", "apricots", "avocado", "avocados",
     "banana", "bananas", "berry", "berries", "blackberry", "blackberries",
@@ -403,6 +385,7 @@ _FRUIT_TERMS = (
     "pomelo", "pomelos", "star fruit", "fruit", "fruits",
 )
 
+
 def _is_fruit_item(description: str) -> bool:
     normalized = _normalize(description)
     if not normalized:
@@ -413,7 +396,6 @@ def _is_fruit_item(description: str) -> bool:
     )
 
 
-# Edible-nut policy: all identifiable edible nuts belong to Food Supplies.
 _NUT_TERMS = (
     "nut", "nuts", "walnut", "walnuts", "peanut", "peanuts",
     "groundnut", "groundnuts", "cashew", "cashews", "cashew nut",
@@ -422,6 +404,7 @@ _NUT_TERMS = (
     "macadamias", "brazil nut", "brazil nuts", "mixed nuts",
     "pine nut", "pine nuts", "chestnut", "chestnuts",
 )
+
 
 def _is_nut_item(description: str) -> bool:
     normalized = _normalize(description)
@@ -442,7 +425,6 @@ def _food_supplies_policy_result(conn, description: str) -> dict[str, Any] | Non
         "WHERE category_name='Food Supplies' AND is_active=TRUE LIMIT 1"
     ).fetchone()
     if not category:
-        # Do not invent a category or GL mapping if the master category is absent.
         return None
     reason = "Fruit items are classified as Food Supplies" if _is_fruit_item(description) else "Edible nuts are classified as Food Supplies"
     return _with_gl_mapping(conn, {
@@ -469,12 +451,8 @@ def classify_expense_items_batch(conn, items: list[dict[str, Any]]) -> list[dict
     descriptions = [str(item.get("description") or "").strip() for item in items]
     output: list[dict[str, Any] | None] = [None] * len(items)
     llm_positions: list[int] = []
-
-    # Explicit accounting policy: identifiable fruit is always Food Supplies.
-    # Apply before learned mappings so an old conflicting label cannot override it.
     food_category = category_by_name.get("Food Supplies")
 
-    # Preserve exact, reviewer-approved learning for non-fruit items.
     for idx, description in enumerate(descriptions):
         normalized = _normalize(description)
         if not normalized:
@@ -535,7 +513,6 @@ def classify_expense_items_batch(conn, items: list[dict[str, Any]]) -> list[dict
                 status = "NEEDS_REVIEW" if suggestion["needs_review"] else "AUTO_CLASSIFIED"
                 output[original_idx] = _with_gl_mapping(conn, result, status)
             else:
-                # Safe deterministic fallback when the local model is unavailable.
                 output[original_idx] = classify_expense_item(conn, descriptions[original_idx])
 
     return [dict(x or {}) for x in output]
