@@ -5,10 +5,90 @@ from uuid import UUID
 from pathlib import Path
 import re
 import shutil
+import hashlib
 from backend.ap_config import settings
 from backend.ap_db import get_connection
 from backend.ap_artifacts import artifact_paths, write_reviewed_header_csv, write_reviewed_items_csv
 from backend.ap_expense_classification_library import classify_expense_item, classify_expense_items_batch, resolve_category_gl_mapping
+
+
+def _ensure_original_upload(intake, conn) -> Path:
+    """Resolve the original invoice only inside Uploaded-Doc, restoring a byte-identical copy if available."""
+    upload_root = settings.UPLOAD_DIR.resolve()
+    raw_path = str(intake.get("local_storage_path") or "").strip()
+    stored_path = Path(raw_path).expanduser() if raw_path else None
+    original_name = Path(str(intake.get("original_filename") or "invoice")).name
+    stored_name = stored_path.name if stored_path else ""
+    source = stored_path.resolve() if stored_path else None
+
+    if source and upload_root in source.parents and source.is_file():
+        return source
+
+    expected_sha256 = str(intake.get("file_sha256") or "").strip().lower()
+    if not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+        raise ValueError(
+            "The original uploaded document is missing from Uploaded-Doc and cannot be safely recovered because its SHA-256 fingerprint is unavailable."
+        )
+
+    project_root = Path(__file__).resolve().parents[1]
+    search_roots = [
+        project_root,
+        settings.DATA_DIR.resolve(),
+        project_root / "Uploaded-Doc",
+        project_root / "data" / "Uploaded-Doc",
+    ]
+    candidates = []
+    seen_roots = set()
+    for root in search_roots:
+        try:
+            root = root.resolve()
+            if root in seen_roots or not root.is_dir():
+                continue
+            seen_roots.add(root)
+            for candidate in root.iterdir():
+                if not candidate.is_file():
+                    continue
+                if candidate.name in {original_name, stored_name} or candidate.name.endswith("_" + original_name):
+                    candidates.append(candidate)
+        except OSError:
+            continue
+
+    recovered_source = None
+    for candidate in candidates:
+        try:
+            digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        except OSError:
+            continue
+        if digest == expected_sha256:
+            recovered_source = candidate
+            break
+
+    if recovered_source is None:
+        raise ValueError(
+            "The original uploaded document is missing from Uploaded-Doc. Re-upload the original invoice PDF; approval was not completed."
+        )
+
+    upload_root.mkdir(parents=True, exist_ok=True)
+    target = upload_root / recovered_source.name
+    if target.exists():
+        try:
+            target_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        except OSError:
+            target_digest = ""
+        if target_digest != expected_sha256:
+            suffix = recovered_source.suffix
+            target = upload_root / f"{recovered_source.stem}_{expected_sha256[:12]}{suffix}"
+
+    if not target.exists():
+        temporary = target.with_name(target.name + ".restore.tmp")
+        shutil.copy2(recovered_source, temporary)
+        temporary.replace(target)
+
+    conn.execute(
+        "UPDATE public.AP_UPLOAD_INTAKE_QUEUE SET local_storage_path=%s, updated_at=NOW() WHERE intake_id=%s",
+        (str(target), intake["intake_id"]),
+    )
+    return target.resolve()
 
 
 def _date(value: str | None):
@@ -324,6 +404,11 @@ def approve_intake(intake_id: str, fields: dict, actor: str = "LOCAL_USER"):
             raise ValueError("Upload was not found.")
         if intake["processing_status"] != "PENDING_REVIEW":
             raise ValueError(f"This upload cannot be saved from status {intake['processing_status']}.")
+        # Restore a deployment-lost source only from a byte-identical candidate.
+        # The stored SHA-256 must match before any approval records are created.
+        source_path = _ensure_original_upload(intake, conn)
+        intake = dict(intake)
+        intake["local_storage_path"] = str(source_path)
         # Use the saved TXT extraction as the authoritative fallback when the
         # review form did not populate a date. The TXT was parsed in Stage 2.
         extraction = intake.get("extraction_result") or {}
@@ -597,10 +682,7 @@ def approve_intake(intake_id: str, fields: dict, actor: str = "LOCAL_USER"):
                  classification_source, matched_rule),
             )
         # Keep the uploaded source untouched and copy it into the dated approved archive.
-        source_path = Path(intake["local_storage_path"]).resolve()
-        upload_root = settings.UPLOAD_DIR.resolve()
-        if upload_root not in source_path.parents or not source_path.is_file():
-            raise ValueError("The original uploaded document is missing or outside Uploaded-Doc; approval was not completed.")
+        # The original was validated/restored by SHA-256 before approval processing.
         approved_at = datetime.now().astimezone()
         approved_dir = settings.DATA_DIR / "Approved-Documents" / approved_at.strftime("%Y") / approved_at.strftime("%m")
         approved_dir.mkdir(parents=True, exist_ok=True)
