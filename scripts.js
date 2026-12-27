@@ -248,7 +248,9 @@ async function api(path,options={}){
       ? ' Duplicate file(s): '+duplicateNames.join(', ')+'. Nothing from this batch was added.'
       : '';
     const message=[data.error,data.detail].filter(Boolean).join(' — ');
-    throw new Error((message||('HTTP '+response.status))+duplicateMessage);
+    const error=new Error((message||('HTTP '+response.status))+duplicateMessage);
+    error.status=response.status;
+    throw error;
   }
   return data;
 }
@@ -821,7 +823,27 @@ async function loadFinancialCharts(){
   const from=document.getElementById('chartFrom')?.value||'',to=document.getElementById('chartTo')?.value||'';
   const params=new URLSearchParams({period});if(period==='custom'){if(from)params.set('from',from);if(to)params.set('to',to);}
   try{
-    const d=await api('/api/dashboard/financial-charts?'+params.toString(),{cache:'no-store'});
+    let d;
+    let lastError=null;
+    for(let attempt=0;attempt<10;attempt++){
+      if(requestId!==financialChartsRequestId)return;
+      try{
+        d=await api('/api/dashboard/financial-charts?'+params.toString(),{cache:'no-store'});
+        lastError=null;
+        break;
+      }catch(error){
+        lastError=error;
+        const message=String(error?.message||'').toLowerCase();
+        const permanentSqlError=/syntax error|column .* does not exist|relation .* does not exist|undefined table|undefined column|invalid input syntax|cannot cast/.test(message);
+        const transientNetworkError=error instanceof TypeError;
+        const transientServerError=[502,503,504].includes(error?.status);
+        if(permanentSqlError||(!transientNetworkError&&!transientServerError)||attempt===9)throw error;
+        const delay=Math.min(1000*Math.pow(2,attempt),10000);
+        ['vatLegend','returnLegend','totalRefundLegend'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='Recalculating dashboard… (attempt '+(attempt+1)+' of 10)';});
+        await new Promise(resolve=>setTimeout(resolve,delay));
+      }
+    }
+    if(lastError)throw lastError;
     // A slower response from an earlier filter must never overwrite the latest selection.
     if(requestId!==financialChartsRequestId)return;
     renderFinancialPie('vatPie','vatLegend',[{label:'Pending Input VAT',value:d.pending_input_vat},{label:'Approved Input VAT',value:d.approved_input_vat}],['#22C7D6','#A78BFA']);
