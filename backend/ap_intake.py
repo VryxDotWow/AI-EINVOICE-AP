@@ -2,6 +2,8 @@ from __future__ import annotations
 import json
 import logging
 from typing import Any
+from decimal import Decimal, InvalidOperation
+import re
 from backend.ap_db import get_connection
 from backend.ap_artifacts import delete_extraction_artifacts
 
@@ -93,6 +95,80 @@ def enqueue_upload(*, filename: str, mime_type: str, size_bytes: int,
                 "is_duplicate_upload": False, "was_requeued": False}
 
 
+
+def _amount_as_decimal(value: Any) -> Decimal | None:
+    """Parse an extracted monetary value without changing the stored OCR result."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, Decimal):
+        return value
+    if isinstance(value, (int, float)):
+        try:
+            return Decimal(str(value))
+        except InvalidOperation:
+            return None
+    text = str(value).strip()
+    if not text:
+        return None
+    negative = text.startswith("(") and text.endswith(")")
+    text = text.strip("()").replace(",", "").replace(" ", "")
+    # Remove currency labels/symbols while retaining digits, decimal point and sign.
+    text = re.sub(r"[^0-9.+-]", "", text)
+    if not text or text in {".", "+", "-", "+.", "-."}:
+        return None
+    try:
+        amount = Decimal(text)
+        return -abs(amount) if negative else amount
+    except InvalidOperation:
+        return None
+
+
+def _reconcile_pending_vat(fields: Any) -> dict[str, Any]:
+    """Return display-safe pending extraction fields with VAT reconciled to net/gross.
+
+    This changes only the response copy returned to the dashboard. It does not
+    update PostgreSQL, source OCR output, TXT/CSV artifacts, or the OCR pipeline.
+    """
+    if not isinstance(fields, dict):
+        return {}
+    display_fields = dict(fields)
+    document_type = str(
+        display_fields.get("document_type_candidate")
+        or display_fields.get("document_type")
+        or ""
+    ).strip().upper()
+    if document_type == "TAX_CREDIT_NOTE":
+        return display_fields
+
+    def first_amount(*keys: str) -> Decimal | None:
+        for key in keys:
+            parsed = _amount_as_decimal(display_fields.get(key))
+            if parsed is not None:
+                return parsed
+        return None
+
+    net = first_amount(
+        "net_amount_candidate", "subtotal_candidate", "subtotal", "net_amount"
+    )
+    gross = first_amount(
+        "total_amount_candidate", "total_amount",
+        "gross_amount_candidate", "gross_amount"
+    )
+    if net is None or gross is None or gross < net:
+        return display_fields
+
+    expected_vat = (gross - net).quantize(Decimal("0.01"))
+    stored_vat = first_amount(
+        "vat_amount_candidate", "vat_amount", "input_vat_candidate", "input_vat"
+    )
+    if stored_vat is None or abs((net + stored_vat) - gross) > Decimal("0.01"):
+        # Override only the returned display fields; preserve original DB/OCR data.
+        display_value = float(expected_vat)
+        display_fields["vat_amount_candidate"] = display_value
+        display_fields["vat_amount"] = display_value
+        display_fields["display_vat_amount"] = display_value
+    return display_fields
+
 def list_upload_intake(limit: int = 50) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
@@ -111,7 +187,8 @@ def list_upload_intake(limit: int = 50) -> list[dict[str, Any]]:
             item["batch_id"] = str(item["batch_id"]) if item.get("batch_id") else None
             # Do not return extracted invoice text in the dashboard queue response.
             result = item.pop("extraction_result", None)
-            item["extracted_fields"] = (result or {}).get("fields", {}) if isinstance(result, dict) else {}
+            extracted_fields = (result or {}).get("fields", {}) if isinstance(result, dict) else {}
+            item["extracted_fields"] = _reconcile_pending_vat(extracted_fields)
             item["extracted_items"] = (result or {}).get("items", []) if isinstance(result, dict) else []
             items.append(item)
         return items
