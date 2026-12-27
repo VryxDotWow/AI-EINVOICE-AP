@@ -1098,12 +1098,41 @@ document.getElementById('coaSearch')?.addEventListener('input',coaRender);
 document.getElementById('coaRefresh')?.addEventListener('click',loadChartOfAccounts);
 function printChartOfAccounts(){
  const dialog=document.getElementById('chartOfAccountsDialog');
- if(!dialog||dialog.hidden)return;
- document.body.classList.add('coa-print-mode');
- const cleanup=()=>document.body.classList.remove('coa-print-mode');
- window.addEventListener('afterprint',cleanup,{once:true});
- window.print();
- setTimeout(cleanup,1500);
+ const source=dialog?.querySelector('table');
+ if(!dialog||dialog.hidden||!source){alert('Open Chart of Accounts and load the accounts before printing.');return;}
+ const printWindow=window.open('','_blank','width=900,height=700');
+ if(!printWindow){alert('Please allow pop-ups to print the Chart of Accounts.');return;}
+ const table=source.cloneNode(true);
+ table.removeAttribute('style');
+ const doc=printWindow.document;
+ doc.open();
+ doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Chart of Accounts (COA)</title>
+ <style>
+ @page{size:A4 portrait;margin:8mm}
+ *{box-sizing:border-box}
+ html,body{margin:0;padding:0;width:100%;font-family:Arial,Helvetica,sans-serif;color:#111;background:#fff}
+ h1{font-size:15pt;margin:0 0 4mm;font-weight:700}
+ .meta{font-size:8pt;color:#444;margin:0 0 4mm}
+ table{width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:6.5pt;line-height:1.18}
+ th,td{border:0.4pt solid #777;padding:2.2pt 2.5pt;text-align:left;vertical-align:top;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+ th{background:#e9e9e9;font-weight:700}
+ th:nth-child(1),td:nth-child(1){width:12%}
+ th:nth-child(2),td:nth-child(2){width:19%}
+ th:nth-child(3),td:nth-child(3){width:9%}
+ th:nth-child(4),td:nth-child(4){width:10%}
+ th:nth-child(5),td:nth-child(5){width:15%}
+ th:nth-child(6),td:nth-child(6){width:15%}
+ th:nth-child(7),td:nth-child(7){width:7%}
+ th:nth-child(8),td:nth-child(8){width:13%}
+ thead{display:table-header-group}
+ tr{break-inside:avoid;page-break-inside:avoid}
+ @media print{html,body{width:auto}table{page-break-after:auto}}
+ </style></head><body><h1>Chart of Accounts (COA)</h1>
+ <p class="meta">Company General Ledger masterfile · PostgreSQL · ${document.getElementById('coaCount')?.textContent||''}</p>
+ ${table.outerHTML}</body></html>`);
+ doc.close();
+ printWindow.focus();
+ printWindow.onload=()=>{printWindow.focus();printWindow.print();};
 }
 document.getElementById('coaPrint')?.addEventListener('click',printChartOfAccounts);
 document.getElementById('coaClose')?.addEventListener('click',closeChartOfAccounts);
