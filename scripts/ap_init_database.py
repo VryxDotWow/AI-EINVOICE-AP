@@ -27,6 +27,7 @@ MIGRATIONS = [
     ROOT / "database" / "migrations" / "366_general_expense_gl_mapping.sql",
     ROOT / "database" / "migrations" / "367_approve_general_expense_gl_mapping.sql",
     ROOT / "database" / "migrations" / "369_activate_all_prototype_gl_codes.sql",
+    ROOT / "database" / "migrations" / "370_invoice_company_code_posting.sql",
 ]
 
 def main() -> int:
