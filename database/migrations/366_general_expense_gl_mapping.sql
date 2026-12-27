@@ -51,15 +51,14 @@ BEGIN
     INSERT INTO public.AP_EXPENSE_CATEGORY_GL_MAP
         (expense_category_id, account_code, approval_status, is_active,
          approved_by, approved_at)
-    VALUES
-        (v_category_id, v_account_code, 'APPROVED', TRUE,
-         'VRYX Administrator - SEQ366', NOW())
-    ON CONFLICT (expense_category_id, account_code)
-    DO UPDATE SET
-        approval_status = 'APPROVED',
-        is_active = TRUE,
-        approved_by = 'VRYX Administrator - SEQ366',
-        approved_at = NOW();
+    SELECT v_category_id, v_account_code, 'APPROVED', TRUE,
+           'VRYX Administrator - SEQ366', NOW()
+    WHERE NOT EXISTS (
+        SELECT 1
+          FROM public.AP_EXPENSE_CATEGORY_GL_MAP existing
+         WHERE existing.expense_category_id = v_category_id
+           AND existing.account_code = v_account_code
+    );
 
     RAISE NOTICE 'SEQ366: General Expense mapped to approved GL 6000-020.';
 END $$;
