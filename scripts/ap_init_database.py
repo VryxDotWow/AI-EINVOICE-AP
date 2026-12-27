@@ -22,6 +22,9 @@ MIGRATIONS = [
     ROOT / "database" / "migrations" / "222_ap_journal_foundation.sql",
     ROOT / "database" / "migrations" / "223_ap_posting_and_subledgers.sql",
     ROOT / "database" / "migrations" / "224_seed_prototype_coa_draft.sql",
+    ROOT / "database" / "migrations" / "356_ap_expense_classification_library.sql",
+    ROOT / "database" / "migrations" / "358_ap_llm_expense_classification_categories.sql",
+    ROOT / "database" / "migrations" / "366_general_expense_gl_mapping.sql",
 ]
 
 def main() -> int:
