@@ -26,11 +26,7 @@ def list_recent_invoices(limit: int = 50) -> list[dict[str, Any]]:
                              AND COALESCE(s.vat_amount,0)>0
                              AND COALESCE(s.total_amount,0)>=COALESCE(s.vat_amount,0)
                         THEN s.total_amount-s.vat_amount
-                        WHEN s.subtotal IS NOT NULL AND s.total_amount IS NOT NULL
-                             AND s.total_amount >= s.subtotal
-                             AND ABS((s.subtotal + COALESCE(s.vat_amount,0)) - s.total_amount) > 0.01
-                        THEN s.total_amount-s.subtotal
-                        ELSE COALESCE(s.vat_amount,0)
+                        ELSE COALESCE(txt_source.extracted_vat_amount, s.vat_amount, 0)
                       END AS vat_amount,
                       s.processing_status, s.is_duplicate,
                       s.uploaded_at, s.deleted_flag, s.approval_status, s.approved_at, s.approved_by,
@@ -83,13 +79,8 @@ def list_recent_invoices(limit: int = 50) -> list[dict[str, Any]]:
                                    AND COALESCE(s.vat_amount,0)>0
                                    AND COALESCE(s.total_amount,0)>=COALESCE(s.vat_amount,0)
                               THEN s.total_amount-s.vat_amount
-                              ELSE CASE
-                                  WHEN s.subtotal IS NOT NULL AND s.total_amount IS NOT NULL
-                                       AND s.total_amount >= s.subtotal
-                                       AND ABS((s.subtotal + COALESCE(s.vat_amount,0)) - s.total_amount) > 0.01
-                                  THEN s.total_amount - s.subtotal
-                                  ELSE COALESCE(s.vat_amount,0)
-                              END END AS display_vat_amount,
+                              ELSE COALESCE(txt_source.extracted_vat_amount, s.vat_amount, 0)
+                              END AS display_vat_amount,
                        CASE WHEN COALESCE((SELECT a.event_details->>'document_type'
                                            FROM public.AP_INVOICE_AUDIT_LOG a
                                            WHERE a.invoice_id=s.invoice_id AND a.event_type='INVOICE_APPROVED_AND_SAVED'
@@ -118,7 +109,22 @@ def list_recent_invoices(limit: int = 50) -> list[dict[str, Any]]:
                          WHEN q.extraction_result->'fields'->>'invoice_date_candidate' ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}$'
                            THEN to_date(q.extraction_result->'fields'->>'invoice_date_candidate','DD-MM-YYYY')
                        END
-                   ) AS invoice_date
+                   ) AS invoice_date,
+                   CASE
+                     WHEN COALESCE(
+                         q.extraction_result->'fields'->>'vat_amount_candidate',
+                         q.extraction_result->'fields'->>'vat_amount',
+                         q.extraction_result->'fields'->>'input_vat_candidate',
+                         q.extraction_result->'fields'->>'input_vat'
+                     ) ~ '^-?[0-9]+([.][0-9]+)?$'
+                     THEN COALESCE(
+                         q.extraction_result->'fields'->>'vat_amount_candidate',
+                         q.extraction_result->'fields'->>'vat_amount',
+                         q.extraction_result->'fields'->>'input_vat_candidate',
+                         q.extraction_result->'fields'->>'input_vat'
+                     )::numeric
+                     ELSE NULL
+                   END AS extracted_vat_amount
                    FROM public.AP_UPLOAD_INTAKE_QUEUE q
                    LEFT JOIN public.AP_INVOICE_TOTAL_AMT t ON t.intake_id=q.intake_id
                    WHERE q.file_sha256=s.file_sha256
