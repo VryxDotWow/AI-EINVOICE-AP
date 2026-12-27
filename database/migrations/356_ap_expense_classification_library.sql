@@ -179,7 +179,12 @@ SELECT c.expense_category_id, s.keyword, 96.00, s.priority
 FROM seed s
 JOIN public.AP_EXPENSE_CATEGORY_MASTER c
   ON c.category_name=s.category_name
-ON CONFLICT (expense_category_id, keyword) DO NOTHING;
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM public.AP_EXPENSE_CLASSIFICATION_RULES existing
+  WHERE existing.expense_category_id = c.expense_category_id
+    AND existing.keyword = s.keyword
+);
 
 COMMENT ON COLUMN public.AP_INVOICE_ITEMS.expense_category IS
   'Readable category assigned from the TXT-derived receipt item; expense_category_id remains the relational key.';
