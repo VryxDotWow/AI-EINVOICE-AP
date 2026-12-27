@@ -5,13 +5,18 @@
 BEGIN;
 
 INSERT INTO public.AP_EXPENSE_CATEGORY_MASTER (category_name, category_description)
-VALUES
+SELECT seed.category_name, seed.category_description
+FROM (VALUES
  ('Food Supplies','Food and grocery consumables extracted from retail receipts'),
  ('Janitorial Supplies','Cleaning, sanitation and housekeeping consumables'),
  ('Kitchen Supplies','Kitchen utensils, cookware, tableware and food-service tools'),
  ('Office Supplies','Stationery, paper, printer consumables and office materials'),
  ('General Expense','Unmatched or ambiguous receipt items; requires human review')
-ON CONFLICT (category_name) DO NOTHING;
+) AS seed(category_name, category_description)
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.AP_EXPENSE_CATEGORY_MASTER existing
+  WHERE existing.category_name = seed.category_name
+);
 
 ALTER TABLE public.AP_INVOICE_ITEMS
   ADD COLUMN IF NOT EXISTS expense_category VARCHAR(120);
