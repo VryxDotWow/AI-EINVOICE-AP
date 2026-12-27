@@ -410,7 +410,19 @@ def extract_invoice_fields(text: str) -> dict[str, Any]:
     summary_amounts = {}
     for idx, label_line in enumerate(summary_lines):
         label = label_line.strip().upper().rstrip(":")
-        if label not in {"SUBTOTAL", "VAT", "TOTAL", "GRAND TOTAL"}:
+        if label == "SUBTOTAL":
+            target = "SUBTOTAL"
+        elif label == "TOTAL":
+            target = "TOTAL"
+        elif label == "GRAND TOTAL":
+            target = "GRAND TOTAL"
+        # A bare VAT is often a product-table column heading, not the
+        # invoice summary. Only accept an explicit VAT summary label.
+        elif re.fullmatch(r"VAT\s*\(\s*\d+(?:\.\d+)?\s*%\s*\)", label, re.I):
+            target = "VAT"
+        elif label in {"VAT AMOUNT", "TOTAL VAT", "INPUT VAT"}:
+            target = "VAT"
+        else:
             continue
         for candidate_line in summary_lines[idx + 1:idx + 4]:
             amount_match = re.search(
@@ -418,11 +430,12 @@ def extract_invoice_fields(text: str) -> dict[str, Any]:
                 candidate_line, re.I
             )
             if amount_match:
-                summary_amounts[label] = amount_match.group(1).replace(",", "")
+                summary_amounts[target] = amount_match.group(1).replace(",", "")
                 break
     if not net and summary_amounts.get("SUBTOTAL"):
         net = summary_amounts["SUBTOTAL"]
-    if not vat and summary_amounts.get("VAT"):
+    # Prefer the explicit VAT summary amount over weak matches elsewhere.
+    if summary_amounts.get("VAT"):
         vat = summary_amounts["VAT"]
     if not total:
         total = summary_amounts.get("TOTAL") or summary_amounts.get("GRAND TOTAL")
