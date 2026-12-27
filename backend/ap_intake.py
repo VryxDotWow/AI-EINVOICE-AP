@@ -124,21 +124,15 @@ def _amount_as_decimal(value: Any) -> Decimal | None:
 
 
 def _reconcile_pending_vat(fields: Any) -> dict[str, Any]:
-    """Return display-safe pending extraction fields with VAT reconciled to net/gross.
+    """Preserve PDF/TXT-extracted VAT and use net/gross arithmetic for validation only.
 
-    This changes only the response copy returned to the dashboard. It does not
-    update PostgreSQL, source OCR output, TXT/CSV artifacts, or the OCR pipeline.
+    The extracted VAT is the source value displayed to the user. A reconciliation
+    difference is flagged for review; it never replaces the extracted VAT.
     """
     if not isinstance(fields, dict):
         return {}
+
     display_fields = dict(fields)
-    document_type = str(
-        display_fields.get("document_type_candidate")
-        or display_fields.get("document_type")
-        or ""
-    ).strip().upper()
-    if document_type == "TAX_CREDIT_NOTE":
-        return display_fields
 
     def first_amount(*keys: str) -> Decimal | None:
         for key in keys:
@@ -147,6 +141,31 @@ def _reconcile_pending_vat(fields: Any) -> dict[str, Any]:
                 return parsed
         return None
 
+    document_type = str(
+        display_fields.get("document_type_candidate")
+        or display_fields.get("document_type")
+        or ""
+    ).strip().upper()
+
+    # Prefer the explicit VAT candidate produced by PDF/TXT extraction.
+    # Keep the extracted value and its original representation unchanged.
+    extracted_vat_value = display_fields.get("vat_amount_candidate")
+    if extracted_vat_value in (None, ""):
+        extracted_vat_value = display_fields.get("vat_amount")
+    if extracted_vat_value in (None, ""):
+        extracted_vat_value = display_fields.get("input_vat_candidate")
+    if extracted_vat_value in (None, ""):
+        extracted_vat_value = display_fields.get("input_vat")
+
+    if extracted_vat_value not in (None, ""):
+        display_fields["display_vat_amount"] = extracted_vat_value
+    else:
+        display_fields.pop("display_vat_amount", None)
+
+    # Credit notes/returns use their own return VAT fields.
+    if document_type == "TAX_CREDIT_NOTE":
+        return display_fields
+
     net = first_amount(
         "net_amount_candidate", "subtotal_candidate", "subtotal", "net_amount"
     )
@@ -154,19 +173,20 @@ def _reconcile_pending_vat(fields: Any) -> dict[str, Any]:
         "total_amount_candidate", "total_amount",
         "gross_amount_candidate", "gross_amount"
     )
-    if net is None or gross is None or gross < net:
-        return display_fields
+    extracted_vat = _amount_as_decimal(extracted_vat_value)
 
-    expected_vat = (gross - net).quantize(Decimal("0.01"))
-    stored_vat = first_amount(
-        "vat_amount_candidate", "vat_amount", "input_vat_candidate", "input_vat"
-    )
-    if stored_vat is None or abs((net + stored_vat) - gross) > Decimal("0.01"):
-        # Override only the returned display fields; preserve original DB/OCR data.
-        display_value = float(expected_vat)
-        display_fields["vat_amount_candidate"] = display_value
-        display_fields["vat_amount"] = display_value
-        display_fields["display_vat_amount"] = display_value
+    if net is not None and gross is not None and gross >= net and extracted_vat is not None:
+        expected_vat = (gross - net).quantize(Decimal("0.01"))
+        difference = (expected_vat - extracted_vat).quantize(Decimal("0.01"))
+        if abs(difference) > Decimal("0.01"):
+            display_fields["vat_reconciliation_status"] = "REVIEW_REQUIRED"
+            display_fields["vat_reconciliation_difference"] = float(difference)
+        else:
+            display_fields["vat_reconciliation_status"] = "RECONCILED"
+            display_fields["vat_reconciliation_difference"] = 0.0
+    elif extracted_vat is None:
+        display_fields["vat_reconciliation_status"] = "VAT_NOT_EXTRACTED_REVIEW_REQUIRED"
+
     return display_fields
 
 def list_upload_intake(limit: int = 50) -> list[dict[str, Any]]:
