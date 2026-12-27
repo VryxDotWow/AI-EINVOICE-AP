@@ -25,6 +25,8 @@ MIGRATIONS = [
     ROOT / "database" / "migrations" / "356_ap_expense_classification_library.sql",
     ROOT / "database" / "migrations" / "358_ap_llm_expense_classification_categories.sql",
     ROOT / "database" / "migrations" / "366_general_expense_gl_mapping.sql",
+    ROOT / "database" / "migrations" / "367_approve_general_expense_gl_mapping.sql",
+    ROOT / "database" / "migrations" / "369_activate_all_prototype_gl_codes.sql",
 ]
 
 def main() -> int:
