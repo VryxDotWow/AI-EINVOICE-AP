@@ -91,6 +91,43 @@ def _ensure_original_upload(intake, conn) -> Path:
     return target.resolve()
 
 
+def _ensure_directory_path(path: Path) -> list[str]:
+    """Create a directory path, preserving any file that blocks a required folder.
+
+    A conflicting file is renamed beside its original location rather than
+    deleted or overwritten. Returned paths identify the preserved files.
+    """
+    path = Path(path)
+    if not path.is_absolute():
+        path = path.resolve()
+
+    current = Path(path.anchor)
+    preserved_conflicts: list[str] = []
+    for part in path.parts[1:]:
+        current = current / part
+        if current.exists() and not current.is_dir():
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            preserved = current.with_name(f"{current.name}.file-conflict-{stamp}")
+            suffix = 1
+            while preserved.exists():
+                preserved = current.with_name(
+                    f"{current.name}.file-conflict-{stamp}-{suffix}"
+                )
+                suffix += 1
+            current.rename(preserved)
+            preserved_conflicts.append(str(preserved))
+
+        if not current.exists():
+            current.mkdir()
+
+        if not current.is_dir():
+            raise NotADirectoryError(
+                f"Required directory path is blocked by a non-directory entry: {current}"
+            )
+
+    return preserved_conflicts
+
+
 def _date(value: str | None):
     if not value:
         return None
@@ -685,7 +722,7 @@ def approve_intake(intake_id: str, fields: dict, actor: str = "LOCAL_USER"):
         # The original was validated/restored by SHA-256 before approval processing.
         approved_at = datetime.now().astimezone()
         approved_dir = settings.DATA_DIR / "Approved-Documents" / approved_at.strftime("%Y") / approved_at.strftime("%m")
-        approved_dir.mkdir(parents=True, exist_ok=True)
+        directory_conflicts = _ensure_directory_path(approved_dir)
         safe_original = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(intake["original_filename"]).name).strip("._") or "document"
         approved_path = approved_dir / f"{intake_id}_{safe_original}"
         shutil.copy2(source_path, approved_path)
@@ -697,11 +734,13 @@ def approve_intake(intake_id: str, fields: dict, actor: str = "LOCAL_USER"):
                                           'approved_document_path',%s::text,'approved_at',%s::text,
                                           'supplier_name',%s::text,'invoice_number',%s::text,
                                           'document_type',%s::text,'additional_reference_number',%s::text,
-                                          'approval_status','APPROVED'))""",
+                                          'approval_status','APPROVED',
+                                          'preserved_directory_conflicts',%s::jsonb))""",
             (row["invoice_id"], intake_id, intake["original_filename"],
              str(approved_path), approved_at.isoformat(), supplier, invoice_no,
              document_type,
-             str(fields.get('additional_reference_number') or fields.get('reference_invoice_number') or '')),
+             str(fields.get('additional_reference_number') or fields.get('reference_invoice_number') or ''),
+             __import__('json').dumps(directory_conflicts)),
         )
         conn.execute(
             """INSERT INTO public.AP_SYSTEM_AUDIT_LOG(event_type,event_status,actor,event_details)
