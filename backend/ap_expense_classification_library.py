@@ -283,13 +283,33 @@ def _with_gl_mapping(conn, result: dict[str, Any], status: str) -> dict[str, Any
 
 
 def _general_expense_category(conn):
-    """Return the active General Expense category, or None if not configured."""
-    return conn.execute(
+    """Return an active General Expense category, creating/reactivating it if needed.
+
+    This is a category-master fallback only. It does not create, select, or
+    approve a GL account or category-to-GL mapping.
+    """
+    category = conn.execute(
         """SELECT expense_category_id, category_name
            FROM public.AP_EXPENSE_CATEGORY_MASTER
            WHERE lower(trim(category_name))='general expense' AND is_active=TRUE
            ORDER BY expense_category_id
            LIMIT 1"""
+    ).fetchone()
+    if category:
+        return category
+
+    # General Expense is the explicitly configured fallback for generic or
+    # unclassifiable invoice descriptions. Restore the master category if it
+    # was previously deactivated, or create it if it is absent.
+    return conn.execute(
+        """INSERT INTO public.AP_EXPENSE_CATEGORY_MASTER
+             (category_name, category_description, is_active)
+           VALUES ('General Expense',
+                   'Fallback category for generic, unmatched, or ambiguous AP invoice items; requires review',
+                   TRUE)
+           ON CONFLICT (category_name) DO UPDATE
+             SET is_active=TRUE
+           RETURNING expense_category_id, category_name"""
     ).fetchone()
 
 
