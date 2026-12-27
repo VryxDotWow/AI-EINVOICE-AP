@@ -128,6 +128,14 @@ CREATE TABLE IF NOT EXISTS public.AP_EXPENSE_CLASSIFICATION_AUDIT (
     matched_rule TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Backward-compatible repair for databases where this audit table predates
+-- the invoice-item link. CREATE TABLE IF NOT EXISTS does not add columns to
+-- an existing table, so ensure the column exists before indexing it.
+ALTER TABLE public.AP_EXPENSE_CLASSIFICATION_AUDIT
+  ADD COLUMN IF NOT EXISTS invoice_item_id UUID
+    REFERENCES public.AP_INVOICE_ITEMS(invoice_item_id)
+    ON UPDATE RESTRICT ON DELETE SET NULL;
+
 CREATE INDEX IF NOT EXISTS idx_ap_expense_class_audit_item
   ON public.AP_EXPENSE_CLASSIFICATION_AUDIT(invoice_item_id, created_at DESC);
 
