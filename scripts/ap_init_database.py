@@ -19,6 +19,9 @@ MIGRATIONS = [
     ROOT / "database" / "migrations" / "002_v4_accounting_determinants.sql",
     ROOT / "database" / "migrations" / "154_audit_reversal_and_approval_controls.sql",
     ROOT / "database" / "migrations" / "155_foreign_currency_fx_fields.sql",
+    ROOT / "database" / "migrations" / "222_ap_journal_foundation.sql",
+    ROOT / "database" / "migrations" / "223_ap_posting_and_subledgers.sql",
+    ROOT / "database" / "migrations" / "224_seed_prototype_coa_draft.sql",
 ]
 
 def main() -> int:
