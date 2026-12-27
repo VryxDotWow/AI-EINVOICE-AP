@@ -527,8 +527,10 @@ def dashboard_financial_charts(period: str = "all", date_from: str | None = None
         values["return_net"] += float(pending_totals["pending_return_net"] or 0)
         values["purchase_total"] += float(pending_totals["pending_purchase_total"] or 0)
         values["return_total"] += float(pending_totals["pending_return_total"] or 0)
-        values["all_purchase_total"] = values["purchase_total"] + float(pending_totals["pending_purchase_total"] or 0)
-        values["all_return_total"] = values["return_total"] + float(pending_totals["pending_return_total"] or 0)
+        # purchase_total and return_total already include pending-review amounts.
+        # Do not add those pending amounts a second time in the all-* totals.
+        values["all_purchase_total"] = values["purchase_total"]
+        values["all_return_total"] = values["return_total"]
         values["all_net_ap"] = values["all_purchase_total"] - values["all_return_total"]
 
         # Approval status is a current-state distribution, not an event count.
