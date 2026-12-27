@@ -254,6 +254,11 @@ def _with_gl_mapping(conn, result: dict[str, Any], status: str) -> dict[str, Any
     category_id = result.get("expense_category_id")
     if not category_id:
         return result
+    # A failed optional mapping lookup must not poison the caller's
+    # PostgreSQL transaction. Use a savepoint so the original transaction can
+    # continue and the approval layer can return its explicit missing-mapping
+    # validation instead of the misleading "current transaction is aborted".
+    conn.execute("SAVEPOINT ap_gl_mapping_lookup")
     try:
         mapped = conn.execute(
             """SELECT m.account_code, a.account_name
@@ -271,9 +276,10 @@ def _with_gl_mapping(conn, result: dict[str, Any], status: str) -> dict[str, Any
                LIMIT 1""",
             (str(category_id),),
         ).fetchone()
+        conn.execute("RELEASE SAVEPOINT ap_gl_mapping_lookup")
     except Exception:
-        # Classification must remain available even when GL mapping tables are
-        # not installed; approval will still enforce the approved-GL requirement.
+        conn.execute("ROLLBACK TO SAVEPOINT ap_gl_mapping_lookup")
+        conn.execute("RELEASE SAVEPOINT ap_gl_mapping_lookup")
         mapped = None
     if mapped:
         result["gl_code"] = mapped["account_code"]
