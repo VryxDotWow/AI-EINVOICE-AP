@@ -231,11 +231,17 @@ def classify_expense_item(conn, description: str) -> dict[str, Any]:
             }
             return _with_gl_mapping(conn, result, "AUTO_CLASSIFIED")
 
+        fallback = conn.execute(
+            """SELECT expense_category_id, category_name
+               FROM public.AP_EXPENSE_CATEGORY_MASTER
+               WHERE category_name='General Expense' AND is_active=TRUE
+               LIMIT 1"""
+        ).fetchone()
         result = {
-            "expense_category_id": None,
+            "expense_category_id": str(fallback["expense_category_id"]) if fallback else None,
             "expense_category": "General Expense",
             "confidence": 0,
-            "source": "AMBIGUOUS_RULES",
+            "source": "AMBIGUOUS_RULES_GENERAL_EXPENSE_FALLBACK",
             "matched_rule": ", ".join(sorted({str(x["keyword"]) for x in top})),
         }
         return _with_gl_mapping(conn, result, "NEEDS_REVIEW")
@@ -256,18 +262,44 @@ def classify_expense_item(conn, description: str) -> dict[str, Any]:
 
 
 def _with_gl_mapping(conn, result: dict[str, Any], status: str) -> dict[str, Any]:
-    """Keep GL mapping unassigned until the approved COA mapping is available.
+    """Attach an existing approved category-to-GL mapping, if one exists.
 
-    The former implementation queried public.AP_GL_ACCOUNT_MASTER, which is
-    absent from this project's database and caused TXT-to-CSV classification
-    to fail. Category classification must continue independently of GL mapping.
-    No GL code is proposed, approved, or posted by this function.
+    This function never creates or approves a category, GL account, or mapping.
+    Category classification remains usable when no approved mapping is present;
+    the approval workflow can then enforce its existing mapping requirement.
     """
     result = dict(result)
     result["classification_status"] = status
     result["gl_code"] = None
     result["gl_description"] = None
     result["gl_approval_status"] = "NOT_PROPOSED"
+    category_id = result.get("expense_category_id")
+    if not category_id:
+        return result
+    try:
+        mapped = conn.execute(
+            """SELECT m.account_code, a.account_name
+               FROM public.AP_EXPENSE_CATEGORY_GL_MAP m
+               JOIN public.AP_GL_ACCOUNT_MASTER a
+                 ON a.account_code = m.account_code
+               WHERE m.expense_category_id = %s
+                 AND m.is_active = TRUE
+                 AND m.approval_status = 'APPROVED'
+                 AND a.is_active = TRUE
+                 AND a.approval_status = 'APPROVED'
+                 AND a.account_type = 'EXPENSE'
+                 AND a.company_code = 1
+               ORDER BY m.category_gl_map_id
+               LIMIT 1""",
+            (str(category_id),),
+        ).fetchone()
+    except Exception:
+        # Do not break receipt classification if mapping tables are unavailable.
+        return result
+    if mapped:
+        result["gl_code"] = mapped["account_code"]
+        result["gl_description"] = mapped["account_name"]
+        result["gl_approval_status"] = "APPROVED"
     return result
 
 
@@ -456,13 +488,13 @@ def classify_expense_items_batch(conn, items: list[dict[str, Any]]) -> list[dict
     for idx, description in enumerate(descriptions):
         normalized = _normalize(description)
         if not normalized:
-            output[idx] = {
-                "expense_category_id": None, "expense_category": "General Expense",
-                "confidence": 0, "source": "EMPTY_DESCRIPTION",
-                "classification_status": "NEEDS_REVIEW", "matched_rule": None,
-                "gl_code": None, "gl_description": None,
-                "gl_approval_status": "NOT_PROPOSED",
-            }
+            general = category_by_name.get("General Expense")
+            output[idx] = _with_gl_mapping(conn, {
+                "expense_category_id": str(general["expense_category_id"]) if general else None,
+                "expense_category": "General Expense",
+                "confidence": 0, "source": "EMPTY_DESCRIPTION_GENERAL_EXPENSE_FALLBACK",
+                "matched_rule": None,
+            }, "NEEDS_REVIEW")
             continue
         if food_category and (_is_fruit_item(description) or _is_nut_item(description)):
             reason = ("Fruit items are classified as Food Supplies" if _is_fruit_item(description)
