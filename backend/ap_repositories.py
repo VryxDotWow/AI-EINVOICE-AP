@@ -447,20 +447,50 @@ def dashboard_financial_charts(period: str = "all", date_from: str | None = None
         pending_totals = conn.execute(
             """WITH pending_docs AS (
                    SELECT
-                     COALESCE(NULLIF(f->>'document_type_candidate',''),'TAX_INVOICE') AS document_type,
-                     COALESCE(t.net_amount,
-                         CASE WHEN COALESCE(f->>'net_amount_candidate','') ~ '^-?[0-9]+([.][0-9]+)?$'
-                              THEN (f->>'net_amount_candidate')::numeric END,
-                         GREATEST(COALESCE(t.total_amount,0)-COALESCE(v.vat_amount,t.vat_amount,0),0)
+                     COALESCE(NULLIF(x.f->>'document_type_candidate',''),'TAX_INVOICE') AS document_type,
+                     COALESCE(
+                         t.net_amount,
+                         CASE
+                             WHEN COALESCE(x.f->>'net_amount_candidate','') ~ '^-?[0-9]+([.][0-9]+)?$'
+                             THEN (x.f->>'net_amount_candidate')::numeric
+                         END,
+                         GREATEST(
+                             COALESCE(t.total_amount,
+                                 CASE
+                                     WHEN COALESCE(x.f->>'total_amount_candidate','') ~ '^-?[0-9]+([.][0-9]+)?$'
+                                     THEN (x.f->>'total_amount_candidate')::numeric
+                                 END, 0
+                             ) - COALESCE(v.vat_amount,t.vat_amount,0),
+                             0
+                         )
                      ) AS net_amount,
-                     COALESCE(v.vat_amount,t.vat_amount,
-                         CASE WHEN COALESCE(f->>'vat_amount_candidate','') ~ '^-?[0-9]+([.][0-9]+)?
+                     COALESCE(
+                         v.vat_amount,
+                         t.vat_amount,
+                         CASE
+                             WHEN COALESCE(x.f->>'vat_amount_candidate','') ~ '^-?[0-9]+([.][0-9]+)?$'
+                             THEN (x.f->>'vat_amount_candidate')::numeric
+                         END,
+                         0
+                     ) AS vat_amount,
+                     COALESCE(
+                         t.total_amount,
+                         CASE
+                             WHEN COALESCE(x.f->>'total_amount_candidate','') ~ '^-?[0-9]+([.][0-9]+)?$'
+                             THEN (x.f->>'total_amount_candidate')::numeric
+                         END,
+                         COALESCE(t.net_amount,0) + COALESCE(v.vat_amount,t.vat_amount,0)
+                     ) AS total_amount,
+                     q.uploaded_at::date AS record_date
                    FROM public.AP_UPLOAD_INTAKE_QUEUE q
-                   CROSS JOIN LATERAL (SELECT COALESCE(q.extraction_result->'fields','{}'::jsonb) AS f) x
+                   CROSS JOIN LATERAL (
+                       SELECT COALESCE(q.extraction_result->'fields','{}'::jsonb) AS f
+                   ) x
                    LEFT JOIN public.AP_INVOICE_TOTAL_AMT t ON t.intake_id=q.intake_id
                    LEFT JOIN (
                        SELECT intake_id, SUM(COALESCE(vat_amount,0)) AS vat_amount
-                       FROM public.AP_INPUT_VAT GROUP BY intake_id
+                       FROM public.AP_INPUT_VAT
+                       GROUP BY intake_id
                    ) v ON v.intake_id=q.intake_id
                    WHERE q.processing_status='PENDING_REVIEW'
                ), filtered_pending AS (
