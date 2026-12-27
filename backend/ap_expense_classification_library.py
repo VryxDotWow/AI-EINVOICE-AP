@@ -231,42 +231,20 @@ def classify_expense_item(conn, description: str) -> dict[str, Any]:
             }
             return _with_gl_mapping(conn, result, "AUTO_CLASSIFIED")
 
-        fallback = conn.execute(
-            """SELECT expense_category_id, category_name
-               FROM public.AP_EXPENSE_CATEGORY_MASTER
-               WHERE category_name='General Expense' AND is_active=TRUE
-               LIMIT 1"""
-        ).fetchone()
-        result = {
-            "expense_category_id": str(fallback["expense_category_id"]) if fallback else None,
-            "expense_category": "General Expense",
-            "confidence": 0,
-            "source": "AMBIGUOUS_RULES_GENERAL_EXPENSE_FALLBACK",
-            "matched_rule": ", ".join(sorted({str(x["keyword"]) for x in top})),
-        }
-        return _with_gl_mapping(conn, result, "NEEDS_REVIEW")
+        return _general_expense_result(
+            conn,
+            "AMBIGUOUS_RULES",
+            ", ".join(sorted({str(x["keyword"]) for x in top})),
+        )
 
-    fallback = conn.execute(
-        """SELECT expense_category_id, category_name
-           FROM public.AP_EXPENSE_CATEGORY_MASTER
-           WHERE category_name='General Expense' AND is_active=TRUE""",
-    ).fetchone()
-    result = {
-        "expense_category_id": str(fallback["expense_category_id"]) if fallback else None,
-        "expense_category": "General Expense",
-        "confidence": 0,
-        "source": "UNMATCHED",
-        "matched_rule": None,
-    }
-    return _with_gl_mapping(conn, result, "NEEDS_REVIEW")
+    return _general_expense_result(conn, "UNMATCHED")
 
 
 def _with_gl_mapping(conn, result: dict[str, Any], status: str) -> dict[str, Any]:
     """Attach an existing approved category-to-GL mapping, if one exists.
 
-    This function never creates or approves a category, GL account, or mapping.
-    Category classification remains usable when no approved mapping is present;
-    the approval workflow can then enforce its existing mapping requirement.
+    This function only reads mappings. It never creates or approves a GL account
+    or mapping, and never changes invoice approval or posting state.
     """
     result = dict(result)
     result["classification_status"] = status
@@ -281,26 +259,50 @@ def _with_gl_mapping(conn, result: dict[str, Any], status: str) -> dict[str, Any
             """SELECT m.account_code, a.account_name
                FROM public.AP_EXPENSE_CATEGORY_GL_MAP m
                JOIN public.AP_GL_ACCOUNT_MASTER a
-                 ON a.account_code = m.account_code
-               WHERE m.expense_category_id = %s
-                 AND m.is_active = TRUE
-                 AND m.approval_status = 'APPROVED'
-                 AND a.is_active = TRUE
-                 AND a.approval_status = 'APPROVED'
-                 AND a.account_type = 'EXPENSE'
-                 AND a.company_code = 1
+                 ON a.account_code=m.account_code
+               WHERE m.expense_category_id=%s
+                 AND m.is_active=TRUE
+                 AND m.approval_status='APPROVED'
+                 AND a.is_active=TRUE
+                 AND a.approval_status='APPROVED'
+                 AND a.account_type='EXPENSE'
+                 AND a.company_code=1
                ORDER BY m.category_gl_map_id
                LIMIT 1""",
             (str(category_id),),
         ).fetchone()
     except Exception:
-        # Do not break receipt classification if mapping tables are unavailable.
-        return result
+        # Classification must remain available even when GL mapping tables are
+        # not installed; approval will still enforce the approved-GL requirement.
+        mapped = None
     if mapped:
         result["gl_code"] = mapped["account_code"]
         result["gl_description"] = mapped["account_name"]
         result["gl_approval_status"] = "APPROVED"
     return result
+
+
+def _general_expense_category(conn):
+    """Return the active General Expense category, or None if not configured."""
+    return conn.execute(
+        """SELECT expense_category_id, category_name
+           FROM public.AP_EXPENSE_CATEGORY_MASTER
+           WHERE lower(trim(category_name))='general expense' AND is_active=TRUE
+           ORDER BY expense_category_id
+           LIMIT 1"""
+    ).fetchone()
+
+
+def _general_expense_result(conn, source: str, matched_rule: str | None = None) -> dict[str, Any]:
+    """Build a review-required General Expense fallback with a real category ID."""
+    category = _general_expense_category(conn)
+    return _with_gl_mapping(conn, {
+        "expense_category_id": str(category["expense_category_id"]) if category else None,
+        "expense_category": str(category["category_name"]) if category else "General Expense",
+        "confidence": 0.0,
+        "source": source,
+        "matched_rule": matched_rule,
+    }, "NEEDS_REVIEW")
 
 
 def _ollama_batch_classify(descriptions: list[str], allowed_categories: list[str]) -> dict[int, dict[str, Any]]:
@@ -488,13 +490,15 @@ def classify_expense_items_batch(conn, items: list[dict[str, Any]]) -> list[dict
     for idx, description in enumerate(descriptions):
         normalized = _normalize(description)
         if not normalized:
-            general = category_by_name.get("General Expense")
-            output[idx] = _with_gl_mapping(conn, {
-                "expense_category_id": str(general["expense_category_id"]) if general else None,
-                "expense_category": "General Expense",
-                "confidence": 0, "source": "EMPTY_DESCRIPTION_GENERAL_EXPENSE_FALLBACK",
-                "matched_rule": None,
-            }, "NEEDS_REVIEW")
+            output[idx] = _general_expense_result(conn, "EMPTY_DESCRIPTION")
+            continue
+
+        # Generic invoice labels such as "Products / Services" do not identify
+        # a product. Route them directly to the active General Expense category.
+        if normalized in {"products services", "product services", "products service", "product service"}:
+            output[idx] = _general_expense_result(
+                conn, "GENERIC_INVOICE_DESCRIPTION", description
+            )
             continue
         if food_category and (_is_fruit_item(description) or _is_nut_item(description)):
             reason = ("Fruit items are classified as Food Supplies" if _is_fruit_item(description)
@@ -547,4 +551,12 @@ def classify_expense_items_batch(conn, items: list[dict[str, Any]]) -> list[dict
             else:
                 output[original_idx] = classify_expense_item(conn, descriptions[original_idx])
 
-    return [dict(x or {}) for x in output]
+    finalized = []
+    for idx, item in enumerate(output):
+        result = dict(item or {})
+        if not result.get("expense_category_id"):
+            result = _general_expense_result(
+                conn, "GENERAL_EXPENSE_FINAL_FALLBACK", descriptions[idx] or None
+            )
+        finalized.append(result)
+    return finalized
