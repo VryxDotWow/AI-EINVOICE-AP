@@ -271,7 +271,6 @@ def _with_gl_mapping(conn, result: dict[str, Any], status: str) -> dict[str, Any
                  AND a.is_active=TRUE
                  AND a.approval_status='APPROVED'
                  AND a.account_type='EXPENSE'
-                 AND a.company_code=1
                ORDER BY m.category_gl_map_id
                LIMIT 1""",
             (str(category_id),),
