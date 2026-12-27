@@ -24,7 +24,6 @@ BEGIN
        AND account_type = 'EXPENSE'
        AND is_active = TRUE
        AND approval_status = 'APPROVED'
-       AND company_code = 1
      LIMIT 1;
 
     IF v_category_id IS NULL THEN
