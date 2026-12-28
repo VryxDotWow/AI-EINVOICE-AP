@@ -1472,8 +1472,8 @@ async function loadRecentInvoices(){
             toast('Posted successfully: '+journal.journal_number);
             await Promise.all([loadRecentInvoices(),loadDashboardSummary()]);
             await loadFinancialCharts();
-            await loadJVRegister();
-            await loadJERegister();
+            await loadJeJvView('vouchers');
+            await loadJeJvView('entries');
           }catch(error){
             await vryxAlert('Journal posting failed: '+(error.message||'Unknown error')+'\\nNo journal should be treated as posted unless the JV register confirms it.');
             post.disabled=false;post.textContent='POST TO JV';
