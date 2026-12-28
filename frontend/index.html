@@ -358,10 +358,10 @@
 <div class="month-summary-heading"><strong>Financial Summary</strong><span id="kpiCurrentMonth">Current Month</span><button type="button" id="refreshFinancialSummary" aria-label="Refresh financial summary from PostgreSQL" title="Recalculate current-month totals from PostgreSQL" style="margin-left:4px;padding:3px 9px;border:1px solid #b88a2d;border-radius:12px;background:#211a0a;color:#ffdc70;font-size:10px;font-weight:700;line-height:1.1;cursor:pointer;white-space:nowrap">↻ Refresh</button></div>
 <div class="month-summary-scroll"><table class="month-summary-table"><thead><tr><th>Status</th><th>Currency</th><th>Inv.</th><th>Amt B4 VAT</th><th>Input VAT</th><th>Returns B4 VAT</th><th>Return VAT</th><th>Net B4 VAT</th><th>Net Input VAT</th><th>Net Total</th></tr></thead><tbody>
 <tr data-invoice-filter="pending"><th scope="row">Pending</th><td>AED</td><td id="kpiPending">—</td><td id="kpiPendingBeforeVat">—</td><td id="kpiPendingVat">—</td><td id="kpiPendingReturnsBeforeVat">—</td><td id="kpiPendingReturnVat">—</td><td id="kpiPendingNetBeforeVat">—</td><td id="kpiPendingNetInputVat">—</td><td id="kpiPendingNetTotal">—</td></tr>
-<tr data-invoice-filter="approved"><th scope="row">Approved + Posted</th><td>AED</td><td id="kpiApproved">—</td><td id="kpiApprovedBeforeVat">—</td><td id="kpiApprovedVat">—</td><td id="kpiApprovedReturnsBeforeVat">—</td><td id="kpiApprovedReturnVat">—</td><td id="kpiApprovedNetBeforeVat">—</td><td id="kpiApprovedNetInputVat">—</td><td id="kpiApprovedNetTotal">—</td></tr>
+<tr data-invoice-filter="approved"><th scope="row">Approved</th><td>AED</td><td id="kpiApproved">—</td><td id="kpiApprovedBeforeVat">—</td><td id="kpiApprovedVat">—</td><td id="kpiApprovedReturnsBeforeVat">—</td><td id="kpiApprovedReturnVat">—</td><td id="kpiApprovedNetBeforeVat">—</td><td id="kpiApprovedNetInputVat">—</td><td id="kpiApprovedNetTotal">—</td></tr>
 <tr data-invoice-filter="posted"><th scope="row">Posted</th><td>AED</td><td id="kpiPosted">—</td><td id="kpiPostedBeforeVat">—</td><td id="kpiPostedVat">—</td><td id="kpiPostedReturnsBeforeVat">—</td><td id="kpiPostedReturnVat">—</td><td id="kpiPostedNetBeforeVat">—</td><td id="kpiPostedNetInputVat">—</td><td id="kpiPostedNetTotal">—</td></tr>
 <tr class="summary-total"><th scope="row">Summary</th><td>AED</td><td id="kpiSummaryCount">—</td><td id="kpiSummaryBeforeVat">—</td><td id="kpiSummaryVat">—</td><td id="kpiSummaryReturnsBeforeVat">—</td><td id="kpiSummaryReturnVat">—</td><td id="kpiSummaryNetBeforeVat">—</td><td id="kpiSummaryNetInputVat">—</td><td id="kpiSummaryNetTotal">—</td></tr>
-</tbody></table></div><div class="month-summary-note">AED · Pending + Approved / Posted · Excludes duplicates and invalid invoices</div></section>
+</tbody></table></div><div class="month-summary-note">AED · Pending + Approved invoices · Journal posting status is tracked separately in JV / JE</div></section>
 <section class="middle"><div class="card panel"><h2 class="title"><span>▤</span>Upload &amp; Process Invoice</h2><label class="upload" id="dropZone" for="invoice"><strong style="font-size:38px;color:var(--g2)">⇧</strong><span id="uploadText">Drag &amp; Drop or Click to Upload</span><span class="upload-help">PDF / JPG / JPEG / PNG · Multiple files supported · Max 25 MB each</span></label><input hidden id="invoice" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple><div class="upload-tools"><button class="goldbtn" id="process" type="button" title="Upload only the checked invoices. The backend registers them and starts TXT extraction followed by CSV generation.">Proceed with Selected Invoices</button><button class="secondarybtn" id="clearFiles" type="button" title="Clear the local file selection. This does not delete invoices already uploaded to the AP system.">Clear Selection</button></div><div id="selectionControls" class="selection-controls" aria-label="Invoice selection controls"><button type="button" id="selectAllFiles" class="selection-link">Select All</button><span>·</span><button type="button" id="deselectAllFiles" class="selection-link">Deselect All</button><span id="checkedFileCount">0 selected to upload</span></div><div id="fileInfo" style="text-align:center;font-size:10px;color:#ccc;margin-top:7px" aria-live="polite">No files selected</div><div id="fileQueue" class="queue" aria-live="polite"></div><div id="agentQueueStatus" class="queue" aria-live="polite"></div><div id="filePreview" class="preview"></div><div class="upload-note">Connected to the Vryx AP backend. Original uploads are queued for local OCR/text extraction. Removing an unregistered upload permanently deletes its source and generated files; registered invoices remain in Invoices. Extracted fields are candidates only and require human verification; no invoice is finalized automatically.</div></div>
 <div class="card panel"><h2 class="title recent-invoices-title"><span>▤</span>Recent Invoices <span id="recentDuplicateNotice" class="recent-duplicate-notice" role="status" aria-live="polite" hidden></span><button id="recentApproveSelected" class="goldbtn" type="button" disabled>Approve &amp; Post Selected</button><button class="goldbtn view" data-page="Invoices">View All</button></h2><div style="overflow:auto"><table><thead><tr><th>Select</th><th>Date</th><th>Supplier</th><th>Invoice No.</th><th>Addl. Ref. No.</th><th>Currency</th><th>Invoice Amount (Excl. VAT)</th><th>Invoice VAT</th><th>Return Amount</th><th>Return VAT</th><th>Total Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody id="recentInvoicesBody"><tr><td colspan="13" class="file-meta">Loading invoices from PostgreSQL…</td></tr></tbody></table></div></div></section>
 <section class="bottom">
@@ -1425,7 +1425,7 @@ async function loadRecentInvoices(){
       const badge=document.createElement(isPosted?'button':'span');
       badge.className='status '+(isPosted?'registered':(isApproved?'pending':st.cls));
       if(isPosted){badge.type='button';badge.disabled=true;badge.setAttribute('aria-label','Invoice posted');badge.style.cssText='border:1px solid #38a169;background:linear-gradient(#42c978,#168447);color:#fff;font-weight:800;opacity:1;cursor:default;';}
-      badge.textContent=isPosted?'POSTED':(financialValid?st.label:'Financial Review');
+      badge.textContent=isPosted?'POSTED':(isApproved?'APPROVED · NOT POSTED':(financialValid?st.label:'Financial Review'));
       if(!financialValid){badge.title='Subtotal + VAT must equal total within AED 0.01; VAT cannot exceed total.';tr.title='Financial values do not reconcile. Excluded from Financial Summary until corrected.';}
       statusTd.append(badge);tr.append(statusTd);
       const actionsTd=document.createElement('td');
@@ -1440,11 +1440,46 @@ async function loadRecentInvoices(){
       actions.append(del);
       // Individual row-level APPROVE action intentionally removed.
       // Approval is performed only through the existing Approve Selected control.
-      if(item._registered && String(item.approval_status||'').toUpperCase()==='APPROVED'){
-        const postedFlag = invoiceIsPosted(item);
-      // SEQ357: individual POST TO J/V action removed.
-      // Approved-but-unposted invoices are selectable above and use the unified Approve & Post Selected workflow.
-
+      if(item._registered && isApproved && !isPosted){
+        const post=document.createElement('button');
+        post.type='button';
+        post.className='recent-action-btn';
+        post.textContent='POST TO JV';
+        post.style.borderColor='#b88a2d';
+        post.style.background='linear-gradient(#f4d77f,#bd8b29)';
+        post.style.color='#171107';
+        post.style.fontWeight='800';
+        post.title='Create the balanced JV and JE for this approved invoice. This does not repeat invoice approval.';
+        post.addEventListener('click',async event=>{
+          event.stopPropagation();
+          if(!await vryxConfirm({
+            title:'Confirm journal posting',
+            message:'Post this already-approved invoice to the Journal Voucher and Journal Entry ledgers?',
+            details:(item.invoice_number||item.original_filename||'Invoice')+' | '+(item.supplier_name||'Supplier'),
+            note:'Invoice approval will not be repeated. A journal is created only after the existing GL, VAT, payment and balance checks pass.',
+            confirmText:'POST TO JV'
+          }))return;
+          if(!await requestActionAuthorization('approve_and_post',1))return;
+          post.disabled=true;post.textContent='POSTING…';
+          try{
+            const result=await api('/api/invoices/'+encodeURIComponent(item.invoice_id||item.id)+'/post-to-jv',{
+              method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
+            });
+            const journal=result.posting||{};
+            if(String(journal.status||'').toUpperCase()!=='POSTED'||!journal.journal_number){
+              throw new Error('The backend did not confirm a committed journal. Check the JV register before retrying.');
+            }
+            toast('Posted successfully: '+journal.journal_number);
+            await Promise.all([loadRecentInvoices(),loadDashboardSummary()]);
+            await loadFinancialCharts();
+            await loadJVRegister();
+            await loadJERegister();
+          }catch(error){
+            await vryxAlert('Journal posting failed: '+(error.message||'Unknown error')+'\\nNo journal should be treated as posted unless the JV register confirms it.');
+            post.disabled=false;post.textContent='POST TO JV';
+          }
+        });
+        actions.append(post);
       }
       if(item._registered && String(item.approval_status||'APPROVED').toUpperCase()==='APPROVED' && !item.is_posted && !item.posting_reference){const undo=document.createElement('button');undo.type='button';undo.className='recent-action-btn';undo.hidden=true;undo.style.display='none';undo.textContent='Undo Approval';undo.title='Return approved but unposted invoice to Pending Review';undo.addEventListener('click',event=>{event.stopPropagation();undoInvoiceApproval(item,undo);});actions.append(undo);}
       if(item._registered && item.is_posted){
